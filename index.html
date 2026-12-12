@@ -1,0 +1,2073 @@
+<!DOCTYPE html>
+<html lang="ru" class="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#0b0f19">
+  <meta name="description" content="PulseTrack — персональный трекер спортивных результатов для Telegram Mini App">
+  <title>PulseTrack — Telegram Mini App</title>
+
+  <!-- Telegram Mini App SDK (должен загружаться первым) -->
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+
+  <!-- Inline SVG App Icon -->
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%2310b981'/%3E%3Cstop offset='100%25' stop-color='%2306b6d4'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='512' height='512' rx='112' fill='%230b0f19'/%3E%3Crect x='24' y='24' width='464' height='464' rx='92' fill='none' stroke='url(%23g)' stroke-width='16' stroke-opacity='0.35'/%3E%3Cpath d='M96 276h64l36-96 58 172 48-112 30 36h84' fill='none' stroke='url(%23g)' stroke-width='32' stroke-linecap='round' stroke-linejoin='round'/%3E%3Ccircle cx='396' cy='276' r='20' fill='%2310b981'/%3E%3C/svg%3E">
+
+  <!-- Fonts & CDN Libraries -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'Roboto', 'sans-serif'],
+          },
+          colors: {
+            bg: '#0b0f19',
+            surface: '#131926',
+            surface2: '#1a2234',
+            border: '#243047',
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    * {
+      -webkit-tap-highlight-color: transparent;
+      box-sizing: border-box;
+    }
+    html {
+      background-color: #0b0f19;
+      height: auto;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      touch-action: pan-y;
+    }
+    body {
+      background-color: #0b0f19;
+      color: #f1f5f9;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      min-height: 100vh;
+      min-height: var(--tg-viewport-stable-height, 100vh);
+      overflow-x: clip;
+      touch-action: pan-y;
+      padding-top: calc(var(--tg-safe-area-inset-top, 0px) + var(--tg-content-safe-area-inset-top, 0px));
+    }
+    canvas {
+      touch-action: pan-y;
+    }
+    /* Prevent mobile auto-zoom on input focus */
+    input, select, textarea {
+      font-size: 16px !important;
+    }
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0b0f19;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #243047;
+      border-radius: 9999px;
+    }
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+    .safe-bottom {
+      padding-bottom: max(0.75rem, env(safe-area-inset-bottom), var(--tg-safe-area-inset-bottom, 0px));
+    }
+    .fade-in {
+      animation: fadeIn 0.2s ease-out;
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    input[type="date"] {
+      color-scheme: dark;
+    }
+  </style>
+</head>
+<body class="min-h-screen bg-bg text-slate-100 antialiased selection:bg-emerald-500/30 selection:text-emerald-200">
+
+  <!-- Top Header -->
+  <header class="sticky top-0 z-30 bg-bg/90 backdrop-blur-md border-b border-border/70">
+    <div class="max-w-5xl mx-auto px-4 h-16 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-500 to-cyan-500 flex items-center justify-center shadow-lg shadow-emerald-500/20 shrink-0">
+          <svg class="w-5 h-5 text-slate-950" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M2 12h4l3-7 4 14 3-7h6"/>
+          </svg>
+        </div>
+        <div class="truncate">
+          <div class="flex items-center gap-2">
+            <h1 class="text-base sm:text-lg font-bold tracking-tight text-white leading-tight truncate">PulseTrack</h1>
+            <span id="cloud-status-pill" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-surface2 border border-border text-slate-300 shrink-0" title="Статус синхронизации">
+              <span id="cloud-status-dot" class="w-1.5 h-1.5 rounded-full bg-slate-400"></span>
+              <span id="cloud-status-label">Локально</span>
+            </span>
+          </div>
+          <p id="tg-user-subtitle" class="text-[11px] text-slate-400 leading-tight truncate">Личный спортивный прогресс</p>
+        </div>
+      </div>
+
+      <!-- Desktop Navigation -->
+      <nav class="hidden md:flex items-center gap-1 bg-surface p-1 rounded-xl border border-border/80" aria-label="Основная навигация">
+        <button type="button" data-nav="dashboard" class="nav-btn px-3.5 py-1.5 rounded-lg text-sm font-medium transition-all flex items-center gap-2">
+          <i data-lucide="layout-dashboard" class="w-4 h-4"></i>
+          <span>Главная</span>
+        </button>
+        <button type="button" data-nav="charts" class="nav-btn px-3.5 py-1.5 rounded-lg text-sm font-medium transition-all flex items-center gap-2">
+          <i data-lucide="trending-up" class="w-4 h-4"></i>
+          <span>Графики</span>
+        </button>
+        <button type="button" data-nav="history" class="nav-btn px-3.5 py-1.5 rounded-lg text-sm font-medium transition-all flex items-center gap-2">
+          <i data-lucide="history" class="w-4 h-4"></i>
+          <span>История</span>
+        </button>
+        <button type="button" data-nav="settings" class="nav-btn px-3.5 py-1.5 rounded-lg text-sm font-medium transition-all flex items-center gap-2">
+          <i data-lucide="settings" class="w-4 h-4"></i>
+          <span>Настройки</span>
+        </button>
+      </nav>
+
+      <!-- Header Quick Actions -->
+      <div class="flex items-center gap-2 shrink-0">
+        <button type="button" id="btn-open-custom-ex-header" class="px-3 py-2 rounded-xl bg-surface2 hover:bg-slate-800 border border-border text-xs sm:text-sm font-medium text-slate-200 transition-colors flex items-center gap-1.5">
+          <i data-lucide="plus" class="w-4 h-4 text-emerald-400"></i>
+          <span class="hidden sm:inline">Своё упражнение</span>
+          <span class="sm:hidden">Упр.</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="max-w-5xl mx-auto px-4 pt-5 pb-28 md:pb-12 overflow-x-clip">
+
+    <!-- ==================== VIEW: DASHBOARD ==================== -->
+    <section id="view-dashboard" class="space-y-6 fade-in">
+
+      <!-- Personal Records (PR) Dashboard -->
+      <div>
+        <div class="flex items-center justify-between mb-3">
+          <div class="flex items-center gap-2">
+            <i data-lucide="trophy" class="w-4 h-4 text-amber-400"></i>
+            <h2 class="text-sm font-semibold uppercase tracking-wider text-slate-300">Личные рекорды (PR)</h2>
+          </div>
+          <span id="pr-total-workouts" class="text-xs text-slate-400">0 записей</span>
+        </div>
+        <div id="pr-grid" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+          <!-- PR cards rendered by JS -->
+        </div>
+      </div>
+
+      <!-- Quick Entry Form + Goals Layout -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+        <!-- Quick Log Form -->
+        <div class="lg:col-span-5">
+          <div class="bg-surface border border-border/80 rounded-2xl p-4 sm:p-5 shadow-xl shadow-black/20">
+            <div class="flex items-center justify-between mb-4">
+              <div class="flex items-center gap-2">
+                <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+                <h2 class="text-base font-bold text-white">Быстрая запись</h2>
+              </div>
+              <button type="button" id="btn-open-custom-ex-form" class="text-xs font-medium text-emerald-400 hover:text-emerald-300 flex items-center gap-1 transition-colors">
+                <i data-lucide="plus-circle" class="w-3.5 h-3.5"></i>
+                <span>+ Своё упражнение</span>
+              </button>
+            </div>
+
+            <form id="workout-form" class="space-y-4">
+              <div>
+                <label for="entry-exercise" class="block text-xs font-medium text-slate-400 mb-1.5">Упражнение или показатель</label>
+                <select id="entry-exercise" class="w-full h-12 px-3.5 rounded-xl bg-bg border border-border text-white focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 transition-colors">
+                </select>
+              </div>
+
+              <div id="dynamic-inputs" class="space-y-3"></div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label for="entry-date" class="block text-xs font-medium text-slate-400 mb-1.5">Дата</label>
+                  <input type="date" id="entry-date" required class="w-full h-12 px-3.5 rounded-xl bg-bg border border-border text-white focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 transition-colors">
+                </div>
+                <div>
+                  <label for="entry-note" class="block text-xs font-medium text-slate-400 mb-1.5">Заметка (опционально)</label>
+                  <input type="text" id="entry-note" maxlength="120" placeholder="Самочувствие, подход..." class="w-full h-12 px-3.5 rounded-xl bg-bg border border-border text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 transition-colors">
+                </div>
+              </div>
+
+              <button type="submit" class="w-full h-12 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 hover:from-emerald-400 hover:to-cyan-400 active:scale-[0.99] text-slate-950 font-bold text-base shadow-lg shadow-emerald-500/20 transition-all flex items-center justify-center gap-2">
+                <i data-lucide="check-circle-2" class="w-5 h-5"></i>
+                <span>Сохранить результат</span>
+              </button>
+            </form>
+          </div>
+        </div>
+
+        <!-- Goal Progress Bars -->
+        <div class="lg:col-span-7">
+          <div class="bg-surface border border-border/80 rounded-2xl p-4 sm:p-5 shadow-xl shadow-black/20 h-full flex flex-col">
+            <div class="flex items-center justify-between mb-4">
+              <div class="flex items-center gap-2">
+                <i data-lucide="target" class="w-4 h-4 text-cyan-400"></i>
+                <h2 class="text-base font-bold text-white">Путь к целям</h2>
+              </div>
+              <button type="button" id="btn-edit-goals-shortcut" class="text-xs font-medium text-cyan-400 hover:text-cyan-300 flex items-center gap-1 transition-colors">
+                <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5"></i>
+                <span>Изменить цели</span>
+              </button>
+            </div>
+
+            <div id="goals-list" class="space-y-4 flex-1"></div>
+
+            <div id="demo-banner" class="hidden mt-5 pt-4 border-t border-border/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <p class="text-xs text-slate-400">Пока нет записей. Добавьте первую тренировку или посмотрите, как работают графики на демо-данных.</p>
+              <button type="button" id="btn-load-demo-banner" class="px-3.5 py-2 rounded-xl bg-surface2 hover:bg-slate-800 border border-border text-xs font-semibold text-emerald-400 shrink-0 transition-colors">
+                Загрузить демо-данные
+              </button>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- ==================== VIEW: CHARTS ==================== -->
+    <section id="view-charts" class="hidden space-y-5 fade-in">
+      <div class="bg-surface border border-border/80 rounded-2xl p-4 sm:p-6 shadow-xl shadow-black/20">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+          <div>
+            <h2 class="text-lg font-bold text-white">График прогресса</h2>
+            <p id="chart-subtitle" class="text-xs text-slate-400 mt-0.5">Динамика результатов и линия цели</p>
+          </div>
+          <div class="inline-flex bg-bg p-1 rounded-xl border border-border self-start sm:self-auto">
+            <button type="button" data-range="all" class="range-btn px-3 py-1.5 rounded-lg text-xs font-medium transition-colors">Всё время</button>
+            <button type="button" data-range="30" class="range-btn px-3 py-1.5 rounded-lg text-xs font-medium transition-colors">30 дней</button>
+            <button type="button" data-range="90" class="range-btn px-3 py-1.5 rounded-lg text-xs font-medium transition-colors">90 дней</button>
+          </div>
+        </div>
+
+        <div id="chart-exercise-pills" class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-3 mb-3"></div>
+
+        <div id="chart-stats-row" class="grid grid-cols-3 gap-2.5 mb-4"></div>
+
+        <div class="relative h-72 sm:h-80 w-full bg-bg/60 rounded-xl border border-border/60 p-2 sm:p-3">
+          <canvas id="progress-chart"></canvas>
+          <div id="chart-empty-overlay" class="hidden absolute inset-0 flex flex-col items-center justify-center text-center p-6 bg-bg/70 rounded-xl backdrop-blur-[2px]">
+            <i data-lucide="bar-chart-3" class="w-8 h-8 text-slate-500 mb-2"></i>
+            <p class="text-sm font-medium text-slate-300">Нет данных за выбранный период</p>
+            <p class="text-xs text-slate-500 mt-1">Запишите первый результат, чтобы увидеть кривую роста</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW: HISTORY ==================== -->
+    <section id="view-history" class="hidden space-y-4 fade-in">
+      <div class="bg-surface border border-border/80 rounded-2xl p-4 sm:p-6 shadow-xl shadow-black/20">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+          <div>
+            <h2 class="text-lg font-bold text-white">История тренировок</h2>
+            <p id="history-count-label" class="text-xs text-slate-400 mt-0.5">Показано 0 записей</p>
+          </div>
+          <div class="w-full sm:w-64">
+            <select id="history-filter" class="w-full h-11 px-3.5 rounded-xl bg-bg border border-border text-sm text-white focus:outline-none focus:border-emerald-500">
+            </select>
+          </div>
+        </div>
+
+        <div id="history-list" class="space-y-2.5"></div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW: SETTINGS ==================== -->
+    <section id="view-settings" class="hidden space-y-5 fade-in">
+
+      <!-- Telegram Cloud Sync Card -->
+      <div class="bg-surface border border-border/80 rounded-2xl p-4 sm:p-6 shadow-xl shadow-black/20">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-3">
+          <div class="flex items-center gap-2">
+            <i data-lucide="cloud" class="w-5 h-5 text-emerald-400"></i>
+            <h2 class="text-lg font-bold text-white">Облачная синхронизация Telegram</h2>
+          </div>
+          <span id="settings-platform-badge" class="text-xs px-2.5 py-1 rounded-lg bg-bg border border-border text-slate-300 self-start sm:self-auto">Браузер</span>
+        </div>
+        <p id="settings-cloud-desc" class="text-xs text-slate-400 leading-relaxed mb-4">
+          При открытии внутри Telegram данные автоматически сохраняются в вашем личном облаке Telegram CloudStorage и синхронизируются между телефоном и ПК без сторонних серверов.
+        </p>
+        <div class="flex flex-wrap items-center gap-2.5">
+          <button type="button" id="btn-sync-cloud-pull" class="h-10 px-4 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-xs font-semibold text-emerald-300 flex items-center gap-2 transition-colors">
+            <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+            <span>Загрузить из облака</span>
+          </button>
+          <button type="button" id="btn-sync-cloud-push" class="h-10 px-4 rounded-xl bg-surface2 hover:bg-slate-800 border border-border text-xs font-semibold text-slate-200 flex items-center gap-2 transition-colors">
+            <i data-lucide="cloud-upload" class="w-3.5 h-3.5 text-cyan-400"></i>
+            <span>Сохранить в облако сейчас</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Goals Management -->
+      <div class="bg-surface border border-border/80 rounded-2xl p-4 sm:p-6 shadow-xl shadow-black/20">
+        <div class="flex items-center justify-between mb-4">
+          <div>
+            <h2 class="text-lg font-bold text-white">Цели и упражнения</h2>
+            <p class="text-xs text-slate-400 mt-0.5">Меняйте целевые значения в любой момент — шкалы и графики обновятся сразу</p>
+          </div>
+          <button type="button" id="btn-open-custom-ex-settings" class="px-3 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-xs font-semibold text-emerald-300 flex items-center gap-1.5 shrink-0 transition-colors">
+            <i data-lucide="plus" class="w-4 h-4"></i>
+            <span>+ Своё упражнение</span>
+          </button>
+        </div>
+
+        <div id="settings-goals-list" class="space-y-3"></div>
+      </div>
+
+      <!-- Backup & JSON Export/Import -->
+      <div class="bg-surface border border-border/80 rounded-2xl p-4 sm:p-6 shadow-xl shadow-black/20">
+        <div class="flex items-center gap-2 mb-1">
+          <i data-lucide="database-backup" class="w-5 h-5 text-cyan-400"></i>
+          <h2 class="text-lg font-bold text-white">Резервная копия (JSON)</h2>
+        </div>
+        <p class="text-xs text-slate-400 mb-4">
+          Для переноса истории из старой PWA-версии или создания бэкапа используйте копирование/вставку текста JSON (работает стабильно на всех телефонах и ПК внутри Telegram).
+        </p>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
+          <button type="button" id="btn-copy-json" class="h-12 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm flex items-center justify-center gap-2 transition-colors">
+            <i data-lucide="copy" class="w-4 h-4"></i>
+            <span>Скопировать JSON в буфер</span>
+          </button>
+          <button type="button" id="btn-open-paste-json" class="h-12 px-4 rounded-xl bg-surface2 hover:bg-slate-800 border border-border text-white font-semibold text-sm flex items-center justify-center gap-2 transition-colors">
+            <i data-lucide="clipboard-paste" class="w-4 h-4 text-cyan-400"></i>
+            <span>Вставить JSON текстом</span>
+          </button>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-3 border-t border-border/60">
+          <button type="button" id="btn-export-json" class="h-11 px-4 rounded-xl bg-bg hover:bg-surface2 border border-border text-slate-300 font-medium text-xs sm:text-sm flex items-center justify-center gap-2 transition-colors">
+            <i data-lucide="download" class="w-4 h-4 text-slate-400"></i>
+            <span>Скачать файл .json</span>
+          </button>
+          <label for="input-import-json" class="h-11 px-4 rounded-xl bg-bg hover:bg-surface2 border border-border text-slate-300 font-medium text-xs sm:text-sm flex items-center justify-center gap-2 cursor-pointer transition-colors">
+            <i data-lucide="upload" class="w-4 h-4 text-slate-400"></i>
+            <span>Загрузить файл .json</span>
+            <input type="file" id="input-import-json" accept=".json,application/json" class="hidden">
+          </label>
+        </div>
+      </div>
+
+      <!-- Data Management -->
+      <div class="bg-surface border border-border/80 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <div class="flex items-center gap-2 mb-1">
+            <i data-lucide="wrench" class="w-4 h-4 text-amber-400"></i>
+            <h3 class="text-sm font-bold text-white">Управление базой</h3>
+          </div>
+          <p class="text-xs text-slate-400 leading-relaxed">Загрузите тестовый набор тренировок для проверки графиков или полностью очистите журнал.</p>
+        </div>
+        <div class="flex flex-wrap gap-2 shrink-0">
+          <button type="button" id="btn-load-demo-settings" class="h-10 px-4 rounded-xl bg-surface2 hover:bg-slate-800 border border-border text-xs font-semibold text-emerald-400 transition-colors">
+            Загрузить демо
+          </button>
+          <button type="button" id="btn-clear-all" class="h-10 px-4 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 text-xs font-semibold text-rose-400 transition-colors">
+            Сбросить все данные
+          </button>
+        </div>
+      </div>
+
+    </section>
+
+  </main>
+
+  <!-- Mobile / Compact Window Bottom Navigation -->
+  <nav class="md:hidden fixed bottom-0 inset-x-0 z-30 bg-surface/95 backdrop-blur-lg border-t border-border/80 safe-bottom" aria-label="Мобильная навигация">
+    <div class="grid grid-cols-4 max-w-md mx-auto px-2 pt-2">
+      <button type="button" data-nav="dashboard" class="mobile-nav-btn flex flex-col items-center justify-center gap-1 py-1.5 rounded-xl transition-colors">
+        <i data-lucide="layout-dashboard" class="w-5 h-5"></i>
+        <span class="text-[11px] font-medium">Главная</span>
+      </button>
+      <button type="button" data-nav="charts" class="mobile-nav-btn flex flex-col items-center justify-center gap-1 py-1.5 rounded-xl transition-colors">
+        <i data-lucide="trending-up" class="w-5 h-5"></i>
+        <span class="text-[11px] font-medium">Графики</span>
+      </button>
+      <button type="button" data-nav="history" class="mobile-nav-btn flex flex-col items-center justify-center gap-1 py-1.5 rounded-xl transition-colors">
+        <i data-lucide="history" class="w-5 h-5"></i>
+        <span class="text-[11px] font-medium">История</span>
+      </button>
+      <button type="button" data-nav="settings" class="mobile-nav-btn flex flex-col items-center justify-center gap-1 py-1.5 rounded-xl transition-colors">
+        <i data-lucide="settings" class="w-5 h-5"></i>
+        <span class="text-[11px] font-medium">Настройки</span>
+      </button>
+    </div>
+  </nav>
+
+  <!-- ==================== MODAL: ADD CUSTOM EXERCISE ==================== -->
+  <div id="modal-custom-ex" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-surface border border-border rounded-t-3xl sm:rounded-2xl w-full max-w-md p-5 sm:p-6 shadow-2xl max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between mb-4">
+        <h3 class="text-lg font-bold text-white">Новое упражнение</h3>
+        <button type="button" data-close-modal="modal-custom-ex" class="w-9 h-9 rounded-xl bg-surface2 flex items-center justify-center text-slate-400 hover:text-white">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <form id="custom-ex-form" class="space-y-4">
+        <div>
+          <label for="cex-name" class="block text-xs font-medium text-slate-400 mb-1.5">Название упражнения</label>
+          <input type="text" id="cex-name" required maxlength="40" placeholder="Например: Планка, Приседания, Брусья" class="w-full h-12 px-3.5 rounded-xl bg-bg border border-border text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500">
+        </div>
+
+        <div>
+          <label for="cex-type" class="block text-xs font-medium text-slate-400 mb-1.5">Формат измерения</label>
+          <select id="cex-type" class="w-full h-12 px-3.5 rounded-xl bg-bg border border-border text-white focus:outline-none focus:border-emerald-500">
+            <option value="reps">Повторения (раз)</option>
+            <option value="weight_reps">Вес × Повторения (кг × раз)</option>
+            <option value="distance_time">Дистанция и время (км/м + мин:сек)</option>
+            <option value="single">Своё числовое значение (сек, кг, мин...)</option>
+          </select>
+        </div>
+
+        <div id="cex-unit-wrap" class="hidden">
+          <label for="cex-unit" class="block text-xs font-medium text-slate-400 mb-1.5">Единица измерения</label>
+          <input type="text" id="cex-unit" maxlength="12" value="сек" placeholder="сек, кг, мин" class="w-full h-12 px-3.5 rounded-xl bg-bg border border-border text-white focus:outline-none focus:border-emerald-500">
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label for="cex-goal" class="block text-xs font-medium text-slate-400 mb-1.5">Цель (число)</label>
+            <input type="number" id="cex-goal" step="any" min="0" placeholder="Например: 50" class="w-full h-12 px-3.5 rounded-xl bg-bg border border-border text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500">
+          </div>
+          <div>
+            <label for="cex-direction" class="block text-xs font-medium text-slate-400 mb-1.5">Направление цели</label>
+            <select id="cex-direction" class="w-full h-12 px-3.5 rounded-xl bg-bg border border-border text-white focus:outline-none focus:border-emerald-500">
+              <option value="up">Больше — лучше</option>
+              <option value="down">Меньше — лучше</option>
+            </select>
+          </div>
+        </div>
+
+        <div>
+          <span class="block text-xs font-medium text-slate-400 mb-2">Акцентный цвет</span>
+          <div id="cex-colors" class="flex items-center gap-2.5"></div>
+        </div>
+
+        <div class="flex gap-2.5 pt-2">
+          <button type="button" data-close-modal="modal-custom-ex" class="flex-1 h-12 rounded-xl bg-surface2 hover:bg-slate-800 text-slate-300 font-semibold text-sm transition-colors">Отмена</button>
+          <button type="submit" class="flex-1 h-12 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm transition-colors">Добавить</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: PASTE JSON ==================== -->
+  <div id="modal-paste-json" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-surface border border-border rounded-t-3xl sm:rounded-2xl w-full max-w-lg p-5 sm:p-6 shadow-2xl">
+      <div class="flex items-center justify-between mb-3">
+        <h3 class="text-lg font-bold text-white">Импорт JSON текстом</h3>
+        <button type="button" data-close-modal="modal-paste-json" class="w-9 h-9 rounded-xl bg-surface2 flex items-center justify-center text-slate-400 hover:text-white">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <p class="text-xs text-slate-400 mb-3">Вставьте ранее скопированный JSON-бэкап. Текущие данные будут заменены и синхронизированы с облаком.</p>
+      <textarea id="paste-json-area" rows="7" placeholder='{"version":1,"exercises":[...],"entries":[...]}' class="w-full p-3 rounded-xl bg-bg border border-border text-xs font-mono text-slate-200 focus:outline-none focus:border-cyan-500 mb-4"></textarea>
+      <div class="flex gap-2.5">
+        <button type="button" data-close-modal="modal-paste-json" class="flex-1 h-11 rounded-xl bg-surface2 text-slate-300 font-semibold text-sm">Отмена</button>
+        <button type="button" id="btn-confirm-paste-json" class="flex-1 h-11 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-sm">Импортировать</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: CONFIRMATION ==================== -->
+  <div id="modal-confirm" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-surface border border-border rounded-2xl w-full max-w-sm p-5 shadow-2xl">
+      <h3 id="confirm-title" class="text-base font-bold text-white mb-2">Подтверждение</h3>
+      <p id="confirm-message" class="text-sm text-slate-400 mb-5"></p>
+      <div class="flex gap-2.5">
+        <button type="button" id="btn-confirm-cancel" class="flex-1 h-11 rounded-xl bg-surface2 hover:bg-slate-800 text-slate-300 font-semibold text-sm transition-colors">Отмена</button>
+        <button type="button" id="btn-confirm-ok" class="flex-1 h-11 rounded-xl bg-rose-500 hover:bg-rose-400 text-white font-bold text-sm transition-colors">Подтвердить</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== TOAST NOTIFICATION ==================== -->
+  <div id="toast" class="fixed top-20 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 transition-all duration-200 translate-y-[-8px]">
+    <div id="toast-inner" class="px-4 py-2.5 rounded-xl bg-surface2 border border-emerald-500/40 shadow-2xl text-sm font-medium text-white flex items-center gap-2 whitespace-nowrap">
+      <span id="toast-dot" class="w-2 h-2 rounded-full bg-emerald-400"></span>
+      <span id="toast-text">Готово</span>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      const STORAGE_KEY = 'pulsetrack_sport_data_v1';
+      const TG_CLOUD_META_KEY = 'pt_v1_meta';
+      const TG_CLOUD_CHUNK_PREFIX = 'pt_v1_c_';
+      const TG_CLOUD_MAX_CHUNK_BYTES = 3500; // Безопасный лимит ниже 4096 байт UTF-8 на ключ
+
+      // Telegram Mini App SDK Setup
+      const tg = (window.Telegram && window.Telegram.WebApp) ? window.Telegram.WebApp : null;
+      const isTelegram = Boolean(tg && (tg.initData || (tg.platform && tg.platform !== 'unknown')));
+
+      function canUseTelegramCloud() {
+        if (!isTelegram || !tg || !tg.CloudStorage) return false;
+        if (typeof tg.CloudStorage.getItem !== 'function' || typeof tg.CloudStorage.setItem !== 'function') return false;
+        if (typeof tg.isVersionAtLeast === 'function' && !tg.isVersionAtLeast('6.9')) return false;
+        return true;
+      }
+
+      function haptic(type, style) {
+        if (!isTelegram || !tg || !tg.HapticFeedback) return;
+        try {
+          if (type === 'selection' && tg.HapticFeedback.selectionChanged) {
+            tg.HapticFeedback.selectionChanged();
+          } else if (type === 'notification' && tg.HapticFeedback.notificationOccurred) {
+            tg.HapticFeedback.notificationOccurred(style || 'success');
+          } else if (type === 'impact' && tg.HapticFeedback.impactOccurred) {
+            tg.HapticFeedback.impactOccurred(style || 'light');
+          }
+        } catch (e) {}
+      }
+
+      function initTelegramApp() {
+        if (!tg) return;
+        try {
+          tg.ready();
+          tg.expand();
+          if (typeof tg.setHeaderColor === 'function') tg.setHeaderColor('#0b0f19');
+          if (typeof tg.setBackgroundColor === 'function') tg.setBackgroundColor('#0b0f19');
+          if (typeof tg.setBottomBarColor === 'function') tg.setBottomBarColor('#131926');
+          if (typeof tg.disableVerticalSwipes === 'function') tg.disableVerticalSwipes();
+        } catch (e) {}
+
+        // Отображение имени пользователя Telegram
+        const user = tg.initDataUnsafe && tg.initDataUnsafe.user;
+        const subtitle = document.getElementById('tg-user-subtitle');
+        if (user && subtitle) {
+          const fullName = [user.first_name, user.last_name].filter(Boolean).join(' ');
+          subtitle.textContent = fullName ? `${fullName} • Telegram` : 'Личный спортивный прогресс';
+        }
+
+        // Информация о платформе в настройках
+        const platformBadge = document.getElementById('settings-platform-badge');
+        if (platformBadge) {
+          const platformNames = {
+            android: 'Telegram Android',
+            ios: 'Telegram iOS',
+            tdesktop: 'Telegram Desktop (ПК)',
+            macos: 'Telegram macOS (ПК)',
+            weba: 'Telegram Web A',
+            webk: 'Telegram Web K',
+            web: 'Telegram Web'
+          };
+          platformBadge.textContent = isTelegram
+            ? (platformNames[tg.platform] || `Telegram (${tg.platform || 'app'})`)
+            : 'Обычный браузер';
+        }
+
+        // Нативная кнопка «Назад» Telegram
+        if (isTelegram && tg.BackButton) {
+          tg.BackButton.onClick(() => {
+            if (!document.getElementById('modal-confirm').classList.contains('hidden')) {
+              closeConfirm();
+              updateTelegramBackButton();
+              return;
+            }
+            if (!document.getElementById('modal-custom-ex').classList.contains('hidden')) {
+              document.getElementById('modal-custom-ex').classList.add('hidden');
+              updateTelegramBackButton();
+              return;
+            }
+            if (!document.getElementById('modal-paste-json').classList.contains('hidden')) {
+              document.getElementById('modal-paste-json').classList.add('hidden');
+              updateTelegramBackButton();
+              return;
+            }
+            if (state.activeView !== 'dashboard') {
+              switchView('dashboard');
+            }
+          });
+        }
+      }
+
+      function updateTelegramBackButton() {
+        if (!isTelegram || !tg || !tg.BackButton) return;
+        const anyModalOpen =
+          !document.getElementById('modal-confirm').classList.contains('hidden') ||
+          !document.getElementById('modal-custom-ex').classList.contains('hidden') ||
+          !document.getElementById('modal-paste-json').classList.contains('hidden');
+
+        if (anyModalOpen || state.activeView !== 'dashboard') {
+          tg.BackButton.show();
+        } else {
+          tg.BackButton.hide();
+        }
+      }
+
+      const ACCENT_PALETTE = [
+        { id: 'emerald', hex: '#10b981', bg: 'bg-emerald-500/15', text: 'text-emerald-400', border: 'border-emerald-500/30', bar: 'bg-emerald-500' },
+        { id: 'cyan',    hex: '#06b6d4', bg: 'bg-cyan-500/15',    text: 'text-cyan-400',    border: 'border-cyan-500/30',    bar: 'bg-cyan-500' },
+        { id: 'amber',   hex: '#f59e0b', bg: 'bg-amber-500/15',   text: 'text-amber-400',   border: 'border-amber-500/30',   bar: 'bg-amber-500' },
+        { id: 'violet',  hex: '#8b5cf6', bg: 'bg-violet-500/15',  text: 'text-violet-400',  border: 'border-violet-500/30',  bar: 'bg-violet-500' },
+        { id: 'rose',    hex: '#f43f5e', bg: 'bg-rose-500/15',    text: 'text-rose-400',    border: 'border-rose-500/30',    bar: 'bg-rose-500' },
+        { id: 'blue',    hex: '#3b82f6', bg: 'bg-blue-500/15',    text: 'text-blue-400',    border: 'border-blue-500/30',    bar: 'bg-blue-500' },
+      ];
+
+      function getDefaultExercises() {
+        return [
+          { id: 'body_weight', name: 'Вес тела',     type: 'weight',        unit: 'кг',  step: 0.1,  goal: 70, direction: 'target', color: 'cyan',    builtin: true },
+          { id: 'pullups',     name: 'Подтягивания', type: 'reps',          unit: 'раз', step: 1,    goal: 5,  direction: 'up',     color: 'emerald', builtin: true },
+          { id: 'pushups',     name: 'Отжимания',    type: 'reps',          unit: 'раз', step: 1,    goal: 30, direction: 'up',     color: 'amber',   builtin: true },
+          { id: 'bench_press', name: 'Жим лёжа',     type: 'weight_reps',   unit: 'кг',  step: 0.5,  goal: 80, direction: 'up',     color: 'violet',  builtin: true },
+          { id: 'running',     name: 'Бег',          type: 'distance_time', unit: 'км',  step: 0.01, goal: 3,  direction: 'up',     color: 'rose',    builtin: true }
+        ];
+      }
+
+      // App State
+      let state = {
+        exercises: getDefaultExercises(),
+        entries: [],
+        updatedAt: null,
+        activeView: 'dashboard',
+        selectedChartExercise: 'body_weight',
+        chartRange: 'all',
+        historyFilter: 'all',
+        runUnitMode: 'km',
+        customColor: 'emerald'
+      };
+
+      let chartInstance = null;
+      let pendingConfirmCallback = null;
+      let toastTimer = null;
+      let cloudSyncInProgress = false;
+
+      // ---------- Cloud Status Indicator ----------
+      function setCloudStatus(mode, text) {
+        const dot = document.getElementById('cloud-status-dot');
+        const label = document.getElementById('cloud-status-label');
+        if (!dot || !label) return;
+
+        label.textContent = text;
+        dot.className = 'w-1.5 h-1.5 rounded-full';
+        if (mode === 'synced') {
+          dot.classList.add('bg-emerald-400');
+        } else if (mode === 'syncing') {
+          dot.classList.add('bg-cyan-400', 'animate-pulse');
+        } else if (mode === 'error') {
+          dot.classList.add('bg-rose-400');
+        } else {
+          dot.classList.add('bg-slate-400');
+        }
+      }
+
+      // ---------- Telegram CloudStorage Chunked Engine ----------
+      function splitUtf8Chunks(str, maxBytes) {
+        const encoder = new TextEncoder();
+        const chunks = [];
+        let current = '';
+        let currentBytes = 0;
+
+        for (const ch of str) {
+          const chBytes = encoder.encode(ch).length;
+          if (currentBytes + chBytes > maxBytes) {
+            chunks.push(current);
+            current = ch;
+            currentBytes = chBytes;
+          } else {
+            current += ch;
+            currentBytes += chBytes;
+          }
+        }
+        if (current.length > 0 || chunks.length === 0) {
+          chunks.push(current);
+        }
+        return chunks;
+      }
+
+      function cloudGetItem(key) {
+        return new Promise((resolve, reject) => {
+          tg.CloudStorage.getItem(key, (err, value) => {
+            if (err) reject(err);
+            else resolve(value || '');
+          });
+        });
+      }
+
+      function cloudGetItems(keys) {
+        return new Promise((resolve, reject) => {
+          if (!keys.length) return resolve({});
+          tg.CloudStorage.getItems(keys, (err, values) => {
+            if (err) reject(err);
+            else resolve(values || {});
+          });
+        });
+      }
+
+      function cloudSetItem(key, value) {
+        return new Promise((resolve, reject) => {
+          tg.CloudStorage.setItem(key, value, (err, stored) => {
+            if (err) reject(err);
+            else resolve(stored);
+          });
+        });
+      }
+
+      function cloudRemoveItems(keys) {
+        return new Promise((resolve) => {
+          if (!keys.length || typeof tg.CloudStorage.removeItems !== 'function') return resolve();
+          tg.CloudStorage.removeItems(keys, () => resolve());
+        });
+      }
+
+      // ---------- LocalStorage + CloudStorage Sync ----------
+      function saveLocalState() {
+        state.updatedAt = new Date().toISOString();
+        try {
+          const payload = {
+            version: 1,
+            updatedAt: state.updatedAt,
+            exercises: state.exercises,
+            entries: state.entries
+          };
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+        } catch (err) {}
+      }
+
+      function loadLocalState() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) return;
+          const parsed = JSON.parse(raw);
+          if (parsed && Array.isArray(parsed.exercises) && parsed.exercises.length > 0) {
+            state.exercises = parsed.exercises;
+          }
+          if (parsed && Array.isArray(parsed.entries)) {
+            state.entries = parsed.entries;
+          }
+          if (parsed && parsed.updatedAt) {
+            state.updatedAt = parsed.updatedAt;
+          }
+        } catch (err) {}
+      }
+
+      async function pushToTelegramCloud(showSuccessToast = false) {
+        if (!canUseTelegramCloud()) {
+          setCloudStatus('local', 'Локально');
+          if (showSuccessToast) showToast('Откройте приложение в Telegram для облака', true);
+          return false;
+        }
+        if (cloudSyncInProgress) return false;
+        cloudSyncInProgress = true;
+        setCloudStatus('syncing', 'Синхр...');
+
+        try {
+          // Узнаём старое количество чанков, чтобы удалить лишние при сокращении базы
+          let oldChunksCount = 0;
+          try {
+            const oldMetaRaw = await cloudGetItem(TG_CLOUD_META_KEY);
+            if (oldMetaRaw) {
+              const oldMeta = JSON.parse(oldMetaRaw);
+              oldChunksCount = Number(oldMeta.chunks) || 0;
+            }
+          } catch (e) {}
+
+          const dataStr = JSON.stringify({
+            exercises: state.exercises,
+            entries: state.entries
+          });
+
+          const chunks = splitUtf8Chunks(dataStr, TG_CLOUD_MAX_CHUNK_BYTES);
+          for (let i = 0; i < chunks.length; i++) {
+            await cloudSetItem(TG_CLOUD_CHUNK_PREFIX + i, chunks[i]);
+          }
+
+          const meta = {
+            version: 1,
+            chunks: chunks.length,
+            updatedAt: state.updatedAt || new Date().toISOString(),
+            entriesCount: state.entries.length
+          };
+          await cloudSetItem(TG_CLOUD_META_KEY, JSON.stringify(meta));
+
+          if (oldChunksCount > chunks.length) {
+            const staleKeys = [];
+            for (let i = chunks.length; i < oldChunksCount; i++) {
+              staleKeys.push(TG_CLOUD_CHUNK_PREFIX + i);
+            }
+            await cloudRemoveItems(staleKeys);
+          }
+
+          setCloudStatus('synced', 'Облако TG');
+          if (showSuccessToast) {
+            haptic('notification', 'success');
+            showToast('Сохранено в облако Telegram');
+          }
+          return true;
+        } catch (err) {
+          setCloudStatus('error', 'Ошибка TG');
+          if (showSuccessToast) {
+            haptic('notification', 'error');
+            showToast('Не удалось сохранить в облако (сохранено локально)', true);
+          }
+          return false;
+        } finally {
+          cloudSyncInProgress = false;
+        }
+      }
+
+      async function pullFromTelegramCloud(forceOverwrite = false) {
+        if (!canUseTelegramCloud()) {
+          setCloudStatus('local', 'Локально');
+          if (forceOverwrite) showToast('Облако доступно только внутри Telegram', true);
+          return false;
+        }
+        setCloudStatus('syncing', 'Загрузка...');
+
+        try {
+          const metaRaw = await cloudGetItem(TG_CLOUD_META_KEY);
+          if (!metaRaw) {
+            // Облако пустое: если локально уже есть записи, сразу загрузим их в облако
+            if (state.entries.length > 0) {
+              await pushToTelegramCloud(false);
+            } else {
+              setCloudStatus('synced', 'Облако TG');
+            }
+            if (forceOverwrite) showToast('В облаке пока нет записей');
+            return false;
+          }
+
+          const meta = JSON.parse(metaRaw);
+          const count = Number(meta.chunks) || 0;
+          if (count <= 0) {
+            setCloudStatus('synced', 'Облако TG');
+            return false;
+          }
+
+          const keys = [];
+          for (let i = 0; i < count; i++) keys.push(TG_CLOUD_CHUNK_PREFIX + i);
+          const chunkMap = await cloudGetItems(keys);
+
+          let joined = '';
+          for (let i = 0; i < count; i++) {
+            joined += (chunkMap[TG_CLOUD_CHUNK_PREFIX + i] || '');
+          }
+
+          const cloudData = JSON.parse(joined);
+          if (!cloudData || !Array.isArray(cloudData.exercises) || !Array.isArray(cloudData.entries)) {
+            throw new Error('Invalid cloud payload');
+          }
+
+          const cloudTime = meta.updatedAt ? Date.parse(meta.updatedAt) : 0;
+          const localTime = state.updatedAt ? Date.parse(state.updatedAt) : 0;
+
+          if (forceOverwrite || cloudTime >= localTime || state.entries.length === 0) {
+            state.exercises = cloudData.exercises.length > 0 ? cloudData.exercises : getDefaultExercises();
+            state.entries = cloudData.entries;
+            state.updatedAt = meta.updatedAt || new Date().toISOString();
+            try {
+              localStorage.setItem(STORAGE_KEY, JSON.stringify({
+                version: 1,
+                updatedAt: state.updatedAt,
+                exercises: state.exercises,
+                entries: state.entries
+              }));
+            } catch (e) {}
+
+            switchView(state.activeView, true);
+            setCloudStatus('synced', 'Облако TG');
+            if (forceOverwrite) {
+              haptic('notification', 'success');
+              showToast(`Загружено из облака: ${state.entries.length} записей`);
+            }
+          } else {
+            // Локальные данные новее — обновим облако
+            await pushToTelegramCloud(false);
+          }
+          return true;
+        } catch (err) {
+          setCloudStatus('error', 'Локально');
+          if (forceOverwrite) {
+            haptic('notification', 'error');
+            showToast('Ошибка загрузки из облака Telegram', true);
+          }
+          return false;
+        }
+      }
+
+      function persistState() {
+        saveLocalState();
+        pushToTelegramCloud(false);
+      }
+
+      // ---------- Formatting & Math Helpers ----------
+      function getPalette(colorId) {
+        return ACCENT_PALETTE.find(c => c.id === colorId) || ACCENT_PALETTE[0];
+      }
+
+      function getTodayISO() {
+        const now = new Date();
+        const y = now.getFullYear();
+        const m = String(now.getMonth() + 1).padStart(2, '0');
+        const d = String(now.getDate()).padStart(2, '0');
+        return `${y}-${m}-${d}`;
+      }
+
+      function formatDateRu(iso) {
+        if (!iso) return '—';
+        const parts = iso.split('-');
+        if (parts.length !== 3) return iso;
+        const months = ['янв', 'фев', 'мар', 'апр', 'май', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
+        const day = parseInt(parts[2], 10);
+        const mon = months[parseInt(parts[1], 10) - 1] || parts[1];
+        return `${day} ${mon} ${parts[0]}`;
+      }
+
+      function formatShortDate(iso) {
+        if (!iso) return '';
+        const parts = iso.split('-');
+        if (parts.length !== 3) return iso;
+        return `${parts[2]}.${parts[1]}`;
+      }
+
+      function formatNumber(num, maxDecimals = 2) {
+        if (num === null || num === undefined || Number.isNaN(Number(num))) return '—';
+        return Number(Number(num).toFixed(maxDecimals)).toString();
+      }
+
+      function formatDuration(totalSec) {
+        if (!totalSec || totalSec <= 0) return '';
+        const mins = Math.floor(totalSec / 60);
+        const secs = Math.round(totalSec % 60);
+        return `${mins}:${String(secs).padStart(2, '0')}`;
+      }
+
+      function formatPace(distanceKm, totalSec) {
+        if (!distanceKm || distanceKm <= 0 || !totalSec || totalSec <= 0) return '';
+        const secPerKm = totalSec / distanceKm;
+        const m = Math.floor(secPerKm / 60);
+        const s = Math.round(secPerKm % 60);
+        return `${m}:${String(s).padStart(2, '0')} /км`;
+      }
+
+      function getExerciseById(id) {
+        return state.exercises.find(ex => ex.id === id);
+      }
+
+      function getEntriesForExercise(exId) {
+        return state.entries
+          .filter(e => e.exerciseId === exId)
+          .sort((a, b) => a.date.localeCompare(b.date) || (a.createdAt || 0) - (b.createdAt || 0));
+      }
+
+      function formatEntryValue(entry, ex) {
+        if (!ex) return String(entry.value ?? '—');
+        if (ex.type === 'weight_reps') {
+          const w = formatNumber(entry.value, 1);
+          const r = entry.reps ? ` × ${entry.reps} повт.` : '';
+          return `${w} кг${r}`;
+        }
+        if (ex.type === 'distance_time') {
+          const distStr = entry.value < 1
+            ? `${Math.round(entry.value * 1000)} м`
+            : `${formatNumber(entry.value, 2)} км`;
+          const timeStr = entry.durationSec ? ` за ${formatDuration(entry.durationSec)}` : '';
+          return `${distStr}${timeStr}`;
+        }
+        return `${formatNumber(entry.value, ex.step < 1 ? 1 : 0)} ${ex.unit}`;
+      }
+
+      function computeExerciseStats(ex) {
+        const list = getEntriesForExercise(ex.id);
+        if (list.length === 0) {
+          return {
+            count: 0,
+            first: null,
+            latest: null,
+            best: null,
+            progressPct: 0,
+            prDisplay: 'Нет записей',
+            prSub: ex.goal ? `Цель: ${formatGoalLabel(ex)}` : 'Добавьте запись'
+          };
+        }
+
+        const first = list[0];
+        const latest = list[list.length - 1];
+
+        let best = latest;
+        if (ex.direction === 'up') {
+          best = list.reduce((acc, item) => {
+            if (item.value > acc.value) return item;
+            if (item.value === acc.value && (item.reps || 0) > (acc.reps || 0)) return item;
+            return acc;
+          }, list[0]);
+        } else if (ex.direction === 'down') {
+          best = list.reduce((acc, item) => (item.value < acc.value ? item : acc), list[0]);
+        } else if (ex.direction === 'target') {
+          if (ex.goal !== null && ex.goal !== undefined && ex.goal !== '') {
+            best = list.reduce((acc, item) =>
+              Math.abs(item.value - ex.goal) < Math.abs(acc.value - ex.goal) ? item : acc,
+              list[0]
+            );
+          } else {
+            best = latest;
+          }
+        }
+
+        let progressPct = 0;
+        const goalNum = Number(ex.goal);
+        if (ex.goal !== null && ex.goal !== undefined && ex.goal !== '' && !Number.isNaN(goalNum) && goalNum > 0) {
+          if (ex.direction === 'target') {
+            const startVal = first.value;
+            const curVal = latest.value;
+            const totalDist = Math.abs(goalNum - startVal);
+            if (totalDist < 0.001) {
+              progressPct = Math.abs(curVal - goalNum) < 0.05 ? 100 : 0;
+            } else {
+              const moved = startVal > goalNum ? (startVal - curVal) : (curVal - startVal);
+              progressPct = Math.max(0, Math.min(100, (moved / totalDist) * 100));
+            }
+          } else if (ex.direction === 'down') {
+            const startVal = first.value;
+            const curVal = best.value;
+            if (curVal <= goalNum) {
+              progressPct = 100;
+            } else if (startVal > goalNum) {
+              progressPct = Math.max(0, Math.min(100, ((startVal - curVal) / (startVal - goalNum)) * 100));
+            } else {
+              progressPct = 0;
+            }
+          } else {
+            progressPct = Math.max(0, Math.min(100, (best.value / goalNum) * 100));
+          }
+        }
+
+        let prDisplay = '';
+        let prSub = '';
+        if (ex.type === 'weight') {
+          prDisplay = `${formatNumber(latest.value, 1)} кг`;
+          const diff = latest.value - first.value;
+          const diffSign = diff > 0 ? '+' : '';
+          prSub = list.length > 1 ? `${diffSign}${formatNumber(diff, 1)} кг от старта` : formatDateRu(latest.date);
+        } else if (ex.type === 'weight_reps') {
+          prDisplay = `${formatNumber(best.value, 1)} кг`;
+          prSub = best.reps ? `× ${best.reps} повт. • ${formatShortDate(best.date)}` : formatDateRu(best.date);
+        } else if (ex.type === 'distance_time') {
+          prDisplay = best.value < 1 ? `${Math.round(best.value * 1000)} м` : `${formatNumber(best.value, 2)} км`;
+          const pace = formatPace(best.value, best.durationSec);
+          prSub = pace ? `${formatDuration(best.durationSec)} (${pace})` : formatDateRu(best.date);
+        } else {
+          prDisplay = `${formatNumber(best.value, ex.step < 1 ? 1 : 0)} ${ex.unit}`;
+          prSub = formatDateRu(best.date);
+        }
+
+        return {
+          count: list.length,
+          first,
+          latest,
+          best,
+          progressPct: Math.round(progressPct),
+          prDisplay,
+          prSub
+        };
+      }
+
+      function formatGoalLabel(ex) {
+        if (ex.goal === null || ex.goal === undefined || ex.goal === '') return 'Не задана';
+        if (ex.id === 'pullups') return `${formatNumber(ex.goal, 0)}+ ${ex.unit}`;
+        return `${formatNumber(ex.goal, ex.step < 1 ? 1 : 0)} ${ex.unit}`;
+      }
+
+      // ---------- UI Helpers ----------
+      function showToast(message, isError = false) {
+        const toast = document.getElementById('toast');
+        const inner = document.getElementById('toast-inner');
+        const dot = document.getElementById('toast-dot');
+        const text = document.getElementById('toast-text');
+
+        text.textContent = message;
+        if (isError) {
+          inner.className = 'px-4 py-2.5 rounded-xl bg-surface2 border border-rose-500/50 shadow-2xl text-sm font-medium text-white flex items-center gap-2 whitespace-nowrap';
+          dot.className = 'w-2 h-2 rounded-full bg-rose-400';
+        } else {
+          inner.className = 'px-4 py-2.5 rounded-xl bg-surface2 border border-emerald-500/40 shadow-2xl text-sm font-medium text-white flex items-center gap-2 whitespace-nowrap';
+          dot.className = 'w-2 h-2 rounded-full bg-emerald-400';
+        }
+
+        toast.classList.remove('opacity-0', 'translate-y-[-8px]');
+        toast.classList.add('opacity-100', 'translate-y-0');
+
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          toast.classList.remove('opacity-100', 'translate-y-0');
+          toast.classList.add('opacity-0', 'translate-y-[-8px]');
+        }, 2600);
+      }
+
+      function openConfirm(title, message, onConfirm) {
+        document.getElementById('confirm-title').textContent = title;
+        document.getElementById('confirm-message').textContent = message;
+        pendingConfirmCallback = onConfirm;
+        document.getElementById('modal-confirm').classList.remove('hidden');
+        updateTelegramBackButton();
+      }
+
+      function closeConfirm() {
+        document.getElementById('modal-confirm').classList.add('hidden');
+        pendingConfirmCallback = null;
+        updateTelegramBackButton();
+      }
+
+      // ---------- Navigation ----------
+      function switchView(viewName, silent = false) {
+        if (!silent && state.activeView !== viewName) haptic('selection');
+        state.activeView = viewName;
+        const views = ['dashboard', 'charts', 'history', 'settings'];
+        views.forEach(v => {
+          const el = document.getElementById(`view-${v}`);
+          if (el) el.classList.toggle('hidden', v !== viewName);
+        });
+
+        document.querySelectorAll('.nav-btn').forEach(btn => {
+          const active = btn.dataset.nav === viewName;
+          btn.className = active
+            ? 'nav-btn px-3.5 py-1.5 rounded-lg text-sm font-semibold transition-all flex items-center gap-2 bg-emerald-500/15 text-emerald-400'
+            : 'nav-btn px-3.5 py-1.5 rounded-lg text-sm font-medium transition-all flex items-center gap-2 text-slate-400 hover:text-slate-200 hover:bg-surface2/60';
+        });
+
+        document.querySelectorAll('.mobile-nav-btn').forEach(btn => {
+          const active = btn.dataset.nav === viewName;
+          btn.className = active
+            ? 'mobile-nav-btn flex flex-col items-center justify-center gap-1 py-1.5 rounded-xl transition-colors text-emerald-400'
+            : 'mobile-nav-btn flex flex-col items-center justify-center gap-1 py-1.5 rounded-xl transition-colors text-slate-400 hover:text-slate-200';
+        });
+
+        if (viewName === 'charts') renderChartsView();
+        else if (viewName === 'history') renderHistoryView();
+        else if (viewName === 'settings') renderSettingsView();
+        else renderDashboard();
+
+        updateTelegramBackButton();
+      }
+
+      // ---------- Render: Dashboard ----------
+      function renderDashboard() {
+        document.getElementById('pr-total-workouts').textContent = `${state.entries.length} ${pluralizeEntries(state.entries.length)}`;
+        renderPRCards();
+        renderExerciseSelect();
+        renderDynamicInputs();
+        renderGoalsList();
+
+        const demoBanner = document.getElementById('demo-banner');
+        demoBanner.classList.toggle('hidden', state.entries.length > 0);
+        refreshIcons();
+      }
+
+      function pluralizeEntries(n) {
+        const mod10 = n % 10;
+        const mod100 = n % 100;
+        if (mod10 === 1 && mod100 !== 11) return 'запись';
+        if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return 'записи';
+        return 'записей';
+      }
+
+      function renderPRCards() {
+        const grid = document.getElementById('pr-grid');
+        grid.innerHTML = state.exercises.map(ex => {
+          const pal = getPalette(ex.color);
+          const stats = computeExerciseStats(ex);
+          return `
+            <button type="button" data-pr-id="${ex.id}" class="pr-card text-left bg-surface hover:bg-surface2/80 border border-border/80 hover:border-slate-600 rounded-2xl p-3.5 transition-all active:scale-[0.98] flex flex-col justify-between min-h-[104px]">
+              <div class="flex items-center justify-between gap-1.5 w-full">
+                <span class="text-xs font-semibold text-slate-300 truncate">${escapeHtml(ex.name)}</span>
+                <span class="w-2 h-2 rounded-full ${pal.bar} shrink-0"></span>
+              </div>
+              <div class="mt-2">
+                <div class="text-lg sm:text-xl font-extrabold tracking-tight ${stats.count > 0 ? 'text-white' : 'text-slate-500'} truncate">
+                  ${escapeHtml(stats.prDisplay)}
+                </div>
+                <div class="text-[11px] text-slate-400 mt-0.5 truncate">${escapeHtml(stats.prSub)}</div>
+              </div>
+            </button>
+          `;
+        }).join('');
+
+        grid.querySelectorAll('.pr-card').forEach(card => {
+          card.addEventListener('click', () => {
+            const exId = card.dataset.prId;
+            state.selectedChartExercise = exId;
+            const sel = document.getElementById('entry-exercise');
+            if (sel) {
+              sel.value = exId;
+              renderDynamicInputs();
+            }
+            switchView('charts');
+          });
+        });
+      }
+
+      function renderExerciseSelect() {
+        const select = document.getElementById('entry-exercise');
+        const prevVal = select.value;
+        select.innerHTML = state.exercises.map(ex =>
+          `<option value="${ex.id}">${escapeHtml(ex.name)} (${escapeHtml(ex.unit)})</option>`
+        ).join('');
+        if (prevVal && state.exercises.some(e => e.id === prevVal)) {
+          select.value = prevVal;
+        }
+      }
+
+      function renderDynamicInputs() {
+        const exId = document.getElementById('entry-exercise').value || state.exercises[0].id;
+        const ex = getExerciseById(exId);
+        const container = document.getElementById('dynamic-inputs');
+        if (!ex) return;
+
+        if (ex.type === 'weight') {
+          container.innerHTML = `
+            <div>
+              <label for="input-primary" class="block text-xs font-medium text-slate-400 mb-1.5">Вес тела (кг, шаг 0.1)</label>
+              <div class="relative">
+                <input type="number" id="input-primary" step="0.1" min="20" max="300" inputmode="decimal" required placeholder="Например: 74.5" class="w-full h-12 pl-3.5 pr-12 rounded-xl bg-bg border border-border text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500">
+                <span class="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs font-semibold text-slate-400">кг</span>
+              </div>
+            </div>
+          `;
+        } else if (ex.type === 'reps') {
+          container.innerHTML = `
+            <div>
+              <label for="input-primary" class="block text-xs font-medium text-slate-400 mb-1.5">Количество повторений за подход</label>
+              <div class="relative">
+                <input type="number" id="input-primary" step="1" min="1" max="5000" inputmode="numeric" required placeholder="Например: 15" class="w-full h-12 pl-3.5 pr-12 rounded-xl bg-bg border border-border text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500">
+                <span class="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs font-semibold text-slate-400">раз</span>
+              </div>
+            </div>
+          `;
+        } else if (ex.type === 'weight_reps') {
+          container.innerHTML = `
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label for="input-primary" class="block text-xs font-medium text-slate-400 mb-1.5">Рабочий вес (кг)</label>
+                <div class="relative">
+                  <input type="number" id="input-primary" step="0.5" min="1" max="500" inputmode="decimal" required placeholder="60" class="w-full h-12 pl-3.5 pr-10 rounded-xl bg-bg border border-border text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500">
+                  <span class="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs font-semibold text-slate-400">кг</span>
+                </div>
+              </div>
+              <div>
+                <label for="input-reps" class="block text-xs font-medium text-slate-400 mb-1.5">Повторения</label>
+                <div class="relative">
+                  <input type="number" id="input-reps" step="1" min="1" max="200" inputmode="numeric" required placeholder="8" class="w-full h-12 pl-3.5 pr-10 rounded-xl bg-bg border border-border text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500">
+                  <span class="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs font-semibold text-slate-400">раз</span>
+                </div>
+              </div>
+            </div>
+          `;
+        } else if (ex.type === 'distance_time') {
+          const isKm = state.runUnitMode === 'km';
+          container.innerHTML = `
+            <div>
+              <div class="flex items-center justify-between mb-1.5">
+                <label for="input-primary" class="text-xs font-medium text-slate-400">Дистанция</label>
+                <div class="inline-flex bg-bg rounded-lg border border-border p-0.5 text-[11px]">
+                  <button type="button" id="btn-unit-km" class="px-2.5 py-0.5 rounded-md font-semibold transition-colors ${isKm ? 'bg-emerald-500 text-slate-950' : 'text-slate-400'}">км</button>
+                  <button type="button" id="btn-unit-m" class="px-2.5 py-0.5 rounded-md font-semibold transition-colors ${!isKm ? 'bg-emerald-500 text-slate-950' : 'text-slate-400'}">м</button>
+                </div>
+              </div>
+              <div class="relative">
+                <input type="number" id="input-primary" step="${isKm ? '0.01' : '10'}" min="${isKm ? '0.05' : '50'}" inputmode="decimal" required placeholder="${isKm ? 'Например: 2.5' : 'Например: 1500'}" class="w-full h-12 pl-3.5 pr-12 rounded-xl bg-bg border border-border text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500">
+                <span class="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs font-semibold text-slate-400">${isKm ? 'км' : 'м'}</span>
+              </div>
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label for="input-run-min" class="block text-xs font-medium text-slate-400 mb-1.5">Время (мин)</label>
+                <input type="number" id="input-run-min" step="1" min="0" max="600" inputmode="numeric" placeholder="15" class="w-full h-12 px-3.5 rounded-xl bg-bg border border-border text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500">
+              </div>
+              <div>
+                <label for="input-run-sec" class="block text-xs font-medium text-slate-400 mb-1.5">Секунды</label>
+                <input type="number" id="input-run-sec" step="1" min="0" max="59" inputmode="numeric" placeholder="30" class="w-full h-12 px-3.5 rounded-xl bg-bg border border-border text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500">
+              </div>
+            </div>
+          `;
+          document.getElementById('btn-unit-km').addEventListener('click', () => {
+            state.runUnitMode = 'km';
+            renderDynamicInputs();
+          });
+          document.getElementById('btn-unit-m').addEventListener('click', () => {
+            state.runUnitMode = 'm';
+            renderDynamicInputs();
+          });
+        } else {
+          container.innerHTML = `
+            <div>
+              <label for="input-primary" class="block text-xs font-medium text-slate-400 mb-1.5">Результат (${escapeHtml(ex.unit)})</label>
+              <div class="relative">
+                <input type="number" id="input-primary" step="any" min="0" inputmode="decimal" required placeholder="Введите значение" class="w-full h-12 pl-3.5 pr-14 rounded-xl bg-bg border border-border text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500">
+                <span class="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs font-semibold text-slate-400">${escapeHtml(ex.unit)}</span>
+              </div>
+            </div>
+          `;
+        }
+      }
+
+      function renderGoalsList() {
+        const container = document.getElementById('goals-list');
+        const withGoals = state.exercises.filter(ex => ex.goal !== null && ex.goal !== undefined && ex.goal !== '');
+
+        if (withGoals.length === 0) {
+          container.innerHTML = `<p class="text-sm text-slate-400">Цели не заданы. Укажите их в разделе «Настройки».</p>`;
+          return;
+        }
+
+        container.innerHTML = withGoals.map(ex => {
+          const pal = getPalette(ex.color);
+          const stats = computeExerciseStats(ex);
+          const startLabel = stats.first ? `${formatNumber(stats.first.value, ex.step < 1 ? 1 : 0)} ${ex.unit}` : '—';
+          const currentVal = stats.count > 0 ? (ex.direction === 'target' ? stats.latest.value : stats.best.value) : null;
+          const currentLabel = currentVal !== null ? `${formatNumber(currentVal, ex.step < 1 ? 1 : 0)} ${ex.unit}` : '0 ' + ex.unit;
+
+          return `
+            <div class="bg-bg/70 border border-border/60 rounded-xl p-3.5">
+              <div class="flex items-center justify-between gap-2 mb-2">
+                <div class="flex items-center gap-2 min-w-0">
+                  <span class="font-semibold text-sm text-white truncate">${escapeHtml(ex.name)}</span>
+                  ${stats.progressPct >= 100 ? '<span class="px-1.5 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300 text-[10px] font-bold">ДОСТИГНУТО</span>' : ''}
+                </div>
+                <span class="text-sm font-bold ${pal.text} shrink-0">${stats.progressPct}%</span>
+              </div>
+
+              <div class="w-full h-2.5 bg-surface2 rounded-full overflow-hidden">
+                <div class="h-full ${pal.bar} rounded-full transition-all duration-500" style="width: ${stats.progressPct}%"></div>
+              </div>
+
+              <div class="flex items-center justify-between text-[11px] text-slate-400 mt-2">
+                <span>${ex.direction === 'target' ? 'Старт: ' + escapeHtml(startLabel) : 'Лучший: ' + escapeHtml(currentLabel)}</span>
+                ${ex.direction === 'target' && currentVal !== null ? `<span class="text-slate-200 font-medium">Сейчас: ${escapeHtml(currentLabel)}</span>` : ''}
+                <span class="text-slate-300 font-medium">Цель: ${escapeHtml(formatGoalLabel(ex))}</span>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      // ---------- Render: Charts ----------
+      function renderChartsView() {
+        if (!state.exercises.some(e => e.id === state.selectedChartExercise)) {
+          state.selectedChartExercise = state.exercises[0]?.id || 'body_weight';
+        }
+
+        document.querySelectorAll('.range-btn').forEach(btn => {
+          const active = btn.dataset.range === state.chartRange;
+          btn.className = active
+            ? 'range-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors bg-emerald-500/20 text-emerald-300'
+            : 'range-btn px-3 py-1.5 rounded-lg text-xs font-medium transition-colors text-slate-400 hover:text-slate-200';
+        });
+
+        const pillsWrap = document.getElementById('chart-exercise-pills');
+        pillsWrap.innerHTML = state.exercises.map(ex => {
+          const active = ex.id === state.selectedChartExercise;
+          const pal = getPalette(ex.color);
+          return `
+            <button type="button" data-chart-ex="${ex.id}" class="chart-ex-pill px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap border transition-all ${
+              active ? `${pal.bg} ${pal.text} ${pal.border}` : 'bg-bg border-border text-slate-400 hover:text-slate-200'
+            }">
+              ${escapeHtml(ex.name)}
+            </button>
+          `;
+        }).join('');
+
+        pillsWrap.querySelectorAll('.chart-ex-pill').forEach(btn => {
+          btn.addEventListener('click', () => {
+            haptic('selection');
+            state.selectedChartExercise = btn.dataset.chartEx;
+            renderChartsView();
+          });
+        });
+
+        const ex = getExerciseById(state.selectedChartExercise);
+        if (!ex) return;
+
+        let list = getEntriesForExercise(ex.id);
+        if (state.chartRange !== 'all') {
+          const days = parseInt(state.chartRange, 10);
+          const cutoff = new Date();
+          cutoff.setDate(cutoff.getDate() - days);
+          const cutoffISO = cutoff.toISOString().slice(0, 10);
+          list = list.filter(e => e.date >= cutoffISO);
+        }
+
+        const pal = getPalette(ex.color);
+        const stats = computeExerciseStats(ex);
+
+        document.getElementById('chart-subtitle').textContent =
+          `${ex.name} (${ex.unit}) • Цель: ${formatGoalLabel(ex)}`;
+
+        const statsRow = document.getElementById('chart-stats-row');
+        const latestDisplay = stats.latest ? formatEntryValue(stats.latest, ex) : '—';
+        statsRow.innerHTML = `
+          <div class="bg-bg/70 border border-border/60 rounded-xl p-3">
+            <div class="text-[11px] text-slate-400">Последний</div>
+            <div class="text-sm sm:text-base font-bold text-white mt-0.5 truncate">${escapeHtml(latestDisplay)}</div>
+          </div>
+          <div class="bg-bg/70 border border-border/60 rounded-xl p-3">
+            <div class="text-[11px] text-slate-400">Рекорд (PR)</div>
+            <div class="text-sm sm:text-base font-bold ${pal.text} mt-0.5 truncate">${escapeHtml(stats.prDisplay)}</div>
+          </div>
+          <div class="bg-bg/70 border border-border/60 rounded-xl p-3">
+            <div class="text-[11px] text-slate-400">Прогресс цели</div>
+            <div class="text-sm sm:text-base font-bold text-white mt-0.5">${stats.progressPct}%</div>
+          </div>
+        `;
+
+        const overlay = document.getElementById('chart-empty-overlay');
+        overlay.classList.toggle('hidden', list.length > 0);
+
+        const canvas = document.getElementById('progress-chart');
+        const ctx = canvas.getContext('2d');
+
+        if (chartInstance) {
+          chartInstance.destroy();
+          chartInstance = null;
+        }
+
+        const labels = list.length > 0 ? list.map(e => formatShortDate(e.date)) : ['Старт', 'Цель'];
+        const values = list.map(e => e.value);
+
+        const gradient = ctx.createLinearGradient(0, 0, 0, 280);
+        gradient.addColorStop(0, pal.hex + '44');
+        gradient.addColorStop(1, pal.hex + '00');
+
+        const datasets = [];
+        if (list.length > 0) {
+          datasets.push({
+            label: `${ex.name} (${ex.unit})`,
+            data: values,
+            borderColor: pal.hex,
+            backgroundColor: gradient,
+            borderWidth: 3,
+            fill: true,
+            tension: 0.3,
+            pointRadius: 5,
+            pointHoverRadius: 7,
+            pointBackgroundColor: '#0b0f19',
+            pointBorderColor: pal.hex,
+            pointBorderWidth: 2.5
+          });
+        }
+
+        const goalNum = Number(ex.goal);
+        if (ex.goal !== null && ex.goal !== undefined && ex.goal !== '' && !Number.isNaN(goalNum) && goalNum > 0) {
+          datasets.push({
+            label: `Цель: ${formatGoalLabel(ex)}`,
+            data: labels.map(() => goalNum),
+            borderColor: '#94a3b8',
+            borderDash: [6, 6],
+            borderWidth: 1.5,
+            pointRadius: 0,
+            fill: false
+          });
+        }
+
+        chartInstance = new Chart(ctx, {
+          type: 'line',
+          data: { labels, datasets },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            interaction: { mode: 'index', intersect: false },
+            plugins: {
+              legend: {
+                display: true,
+                labels: {
+                  color: '#cbd5e1',
+                  boxWidth: 12,
+                  usePointStyle: true,
+                  font: { family: 'Inter', size: 12 }
+                }
+              },
+              tooltip: {
+                backgroundColor: '#131926',
+                titleColor: '#f8fafc',
+                bodyColor: '#cbd5e1',
+                borderColor: '#243047',
+                borderWidth: 1,
+                padding: 12,
+                callbacks: {
+                  label: function (context) {
+                    if (context.datasetIndex === 0 && list[context.dataIndex]) {
+                      const entry = list[context.dataIndex];
+                      let line = `${ex.name}: ${formatEntryValue(entry, ex)}`;
+                      if (entry.note) line += ` — ${entry.note}`;
+                      return line;
+                    }
+                    return `${context.dataset.label}`;
+                  }
+                }
+              }
+            },
+            scales: {
+              x: {
+                grid: { color: 'rgba(36, 48, 71, 0.4)' },
+                ticks: { color: '#94a3b8', font: { size: 11 } }
+              },
+              y: {
+                beginAtZero: ex.type !== 'weight',
+                grid: { color: 'rgba(36, 48, 71, 0.4)' },
+                ticks: { color: '#94a3b8', font: { size: 11 } }
+              }
+            }
+          }
+        });
+
+        refreshIcons();
+      }
+
+      // ---------- Render: History ----------
+      function renderHistoryView() {
+        const filterEl = document.getElementById('history-filter');
+        filterEl.innerHTML = `<option value="all">Все упражнения</option>` +
+          state.exercises.map(ex => `<option value="${ex.id}">${escapeHtml(ex.name)}</option>`).join('');
+        filterEl.value = state.historyFilter;
+
+        const filtered = state.entries
+          .filter(e => state.historyFilter === 'all' || e.exerciseId === state.historyFilter)
+          .sort((a, b) => b.date.localeCompare(a.date) || (b.createdAt || 0) - (a.createdAt || 0));
+
+        document.getElementById('history-count-label').textContent =
+          `Показано ${filtered.length} ${pluralizeEntries(filtered.length)}`;
+
+        const listEl = document.getElementById('history-list');
+        if (filtered.length === 0) {
+          listEl.innerHTML = `
+            <div class="text-center py-12 bg-bg/50 rounded-xl border border-border/50">
+              <i data-lucide="clipboard-list" class="w-8 h-8 text-slate-500 mx-auto mb-2"></i>
+              <p class="text-sm font-medium text-slate-300">Записей пока нет</p>
+              <p class="text-xs text-slate-500 mt-1">Добавьте тренировку на вкладке «Главная»</p>
+            </div>
+          `;
+          refreshIcons();
+          return;
+        }
+
+        listEl.innerHTML = filtered.map(entry => {
+          const ex = getExerciseById(entry.exerciseId);
+          const pal = getPalette(ex ? ex.color : 'emerald');
+          const pace = ex && ex.type === 'distance_time' ? formatPace(entry.value, entry.durationSec) : '';
+          return `
+            <div class="bg-bg/80 border border-border/70 rounded-xl p-3.5 flex items-center justify-between gap-3">
+              <div class="min-w-0 flex-1">
+                <div class="flex flex-wrap items-center gap-2 mb-1">
+                  <span class="px-2 py-0.5 rounded-md text-[11px] font-semibold ${pal.bg} ${pal.text}">
+                    ${escapeHtml(ex ? ex.name : 'Удалённое упр.')}
+                  </span>
+                  <span class="text-xs text-slate-400">${escapeHtml(formatDateRu(entry.date))}</span>
+                  ${pace ? `<span class="text-[11px] text-slate-400">• ${escapeHtml(pace)}</span>` : ''}
+                </div>
+                <div class="text-base font-bold text-white">${escapeHtml(formatEntryValue(entry, ex))}</div>
+                ${entry.note ? `<p class="text-xs text-slate-400 mt-1 break-words">${escapeHtml(entry.note)}</p>` : ''}
+              </div>
+              <button type="button" data-delete-entry="${entry.id}" aria-label="Удалить запись" class="w-10 h-10 rounded-xl bg-surface2 hover:bg-rose-500/20 text-slate-400 hover:text-rose-400 flex items-center justify-center shrink-0 transition-colors">
+                <i data-lucide="trash-2" class="w-4 h-4"></i>
+              </button>
+            </div>
+          `;
+        }).join('');
+
+        listEl.querySelectorAll('[data-delete-entry]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const id = btn.dataset.deleteEntry;
+            openConfirm(
+              'Удалить запись?',
+              'Запись будет удалена из истории, а графики и рекорды пересчитаются.',
+              () => {
+                haptic('impact', 'medium');
+                state.entries = state.entries.filter(e => e.id !== id);
+                persistState();
+                renderHistoryView();
+                showToast('Запись удалена');
+              }
+            );
+          });
+        });
+
+        refreshIcons();
+      }
+
+      // ---------- Render: Settings ----------
+      function renderSettingsView() {
+        const list = document.getElementById('settings-goals-list');
+        list.innerHTML = state.exercises.map(ex => {
+          const pal = getPalette(ex.color);
+          return `
+            <div class="bg-bg/80 border border-border/70 rounded-xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <span class="w-3 h-3 rounded-full ${pal.bar} shrink-0"></span>
+                <div class="min-w-0">
+                  <div class="text-sm font-semibold text-white truncate">${escapeHtml(ex.name)}</div>
+                  <div class="text-[11px] text-slate-400">Ед.: ${escapeHtml(ex.unit)}</div>
+                </div>
+              </div>
+              <div class="flex items-center gap-2">
+                <div class="relative flex-1 sm:w-32">
+                  <input type="number" step="any" min="0" data-goal-input="${ex.id}" value="${ex.goal ?? ''}" placeholder="Цель" class="w-full h-10 pl-3 pr-9 rounded-lg bg-surface border border-border text-sm text-white focus:outline-none focus:border-emerald-500">
+                  <span class="absolute right-2.5 top-1/2 -translate-y-1/2 text-[11px] text-slate-400">${escapeHtml(ex.unit)}</span>
+                </div>
+                <button type="button" data-save-goal="${ex.id}" class="h-10 px-3 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-xs font-semibold text-emerald-300 transition-colors">
+                  Сохранить
+                </button>
+                ${!ex.builtin ? `
+                  <button type="button" data-delete-ex="${ex.id}" aria-label="Удалить упражнение" class="h-10 w-10 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 flex items-center justify-center transition-colors">
+                    <i data-lucide="trash-2" class="w-4 h-4"></i>
+                  </button>
+                ` : ''}
+              </div>
+            </div>
+          `;
+        }).join('');
+
+        list.querySelectorAll('[data-save-goal]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const exId = btn.dataset.saveGoal;
+            const input = list.querySelector(`[data-goal-input="${exId}"]`);
+            const val = input.value.trim();
+            const ex = getExerciseById(exId);
+            if (!ex) return;
+            ex.goal = val === '' ? null : Number(val);
+            persistState();
+            haptic('notification', 'success');
+            showToast(`Цель для «${ex.name}» обновлена`);
+          });
+        });
+
+        list.querySelectorAll('[data-delete-ex]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const exId = btn.dataset.deleteEx;
+            const ex = getExerciseById(exId);
+            if (!ex) return;
+            openConfirm(
+              `Удалить «${ex.name}»?`,
+              'Упражнение и все связанные с ним записи будут удалены.',
+              () => {
+                haptic('impact', 'medium');
+                state.exercises = state.exercises.filter(e => e.id !== exId);
+                state.entries = state.entries.filter(e => e.exerciseId !== exId);
+                persistState();
+                renderSettingsView();
+                showToast('Упражнение удалено');
+              }
+            );
+          });
+        });
+
+        refreshIcons();
+      }
+
+      // ---------- Actions ----------
+      function handleWorkoutSubmit(e) {
+        e.preventDefault();
+        const exId = document.getElementById('entry-exercise').value;
+        const ex = getExerciseById(exId);
+        if (!ex) return;
+
+        const primaryEl = document.getElementById('input-primary');
+        const rawVal = parseFloat(primaryEl.value);
+        if (Number.isNaN(rawVal) || rawVal <= 0) {
+          haptic('notification', 'error');
+          showToast('Введите корректное значение', true);
+          return;
+        }
+
+        const date = document.getElementById('entry-date').value || getTodayISO();
+        const note = document.getElementById('entry-note').value.trim();
+
+        const entry = {
+          id: 'e_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+          exerciseId: ex.id,
+          value: rawVal,
+          date,
+          note,
+          createdAt: Date.now()
+        };
+
+        if (ex.type === 'weight_reps') {
+          const repsVal = parseInt(document.getElementById('input-reps').value, 10);
+          if (Number.isNaN(repsVal) || repsVal <= 0) {
+            haptic('notification', 'error');
+            showToast('Укажите количество повторений', true);
+            return;
+          }
+          entry.reps = repsVal;
+        } else if (ex.type === 'distance_time') {
+          entry.value = state.runUnitMode === 'm' ? Number((rawVal / 1000).toFixed(3)) : rawVal;
+          const mins = parseInt(document.getElementById('input-run-min').value, 10) || 0;
+          const secs = parseInt(document.getElementById('input-run-sec').value, 10) || 0;
+          const totalSec = mins * 60 + secs;
+          if (totalSec > 0) entry.durationSec = totalSec;
+        }
+
+        state.entries.push(entry);
+        persistState();
+        haptic('notification', 'success');
+
+        primaryEl.value = '';
+        const repsEl = document.getElementById('input-reps');
+        if (repsEl) repsEl.value = '';
+        const minEl = document.getElementById('input-run-min');
+        if (minEl) minEl.value = '';
+        const secEl = document.getElementById('input-run-sec');
+        if (secEl) secEl.value = '';
+        document.getElementById('entry-note').value = '';
+
+        renderDashboard();
+        showToast(`Сохранено: ${ex.name}`);
+      }
+
+      function renderCustomColorPicker() {
+        const wrap = document.getElementById('cex-colors');
+        wrap.innerHTML = ACCENT_PALETTE.map(c => `
+          <button type="button" data-pick-color="${c.id}" class="w-8 h-8 rounded-full ${c.bar} transition-transform ${state.customColor === c.id ? 'ring-2 ring-white ring-offset-2 ring-offset-surface scale-110' : 'opacity-70 hover:opacity-100'}" aria-label="${c.id}"></button>
+        `).join('');
+        wrap.querySelectorAll('[data-pick-color]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            state.customColor = btn.dataset.pickColor;
+            renderCustomColorPicker();
+          });
+        });
+      }
+
+      function handleCustomExerciseSubmit(e) {
+        e.preventDefault();
+        const name = document.getElementById('cex-name').value.trim();
+        if (!name) return;
+
+        const type = document.getElementById('cex-type').value;
+        const unitInput = document.getElementById('cex-unit').value.trim() || 'ед.';
+        const goalRaw = document.getElementById('cex-goal').value.trim();
+        const direction = document.getElementById('cex-direction').value;
+
+        let unit = unitInput;
+        let step = 0.1;
+        if (type === 'reps') { unit = 'раз'; step = 1; }
+        else if (type === 'weight_reps') { unit = 'кг'; step = 0.5; }
+        else if (type === 'distance_time') { unit = 'км'; step = 0.01; }
+
+        const newEx = {
+          id: 'custom_' + Date.now(),
+          name,
+          type,
+          unit,
+          step,
+          goal: goalRaw === '' ? null : Number(goalRaw),
+          direction,
+          color: state.customColor,
+          builtin: false
+        };
+
+        state.exercises.push(newEx);
+        persistState();
+        haptic('notification', 'success');
+
+        document.getElementById('custom-ex-form').reset();
+        document.getElementById('cex-unit-wrap').classList.add('hidden');
+        document.getElementById('modal-custom-ex').classList.add('hidden');
+        updateTelegramBackButton();
+
+        renderDashboard();
+        document.getElementById('entry-exercise').value = newEx.id;
+        renderDynamicInputs();
+        if (state.activeView === 'settings') renderSettingsView();
+        showToast(`Добавлено: ${name}`);
+      }
+
+      function buildBackupJSON() {
+        return JSON.stringify({
+          app: 'PulseTrack',
+          version: 1,
+          exportedAt: new Date().toISOString(),
+          exercises: state.exercises,
+          entries: state.entries
+        }, null, 2);
+      }
+
+      function exportJSONFile() {
+        const json = buildBackupJSON();
+        try {
+          const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `pulsetrack-backup-${getTodayISO()}.json`;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+          showToast(isTelegram ? 'Если файл не скачался — нажмите «Скопировать JSON»' : 'JSON-файл сохранён');
+        } catch (err) {
+          copyJSONToClipboard();
+        }
+      }
+
+      function copyJSONToClipboard() {
+        const json = buildBackupJSON();
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(json)
+            .then(() => {
+              haptic('notification', 'success');
+              showToast('JSON скопирован в буфер');
+            })
+            .catch(() => fallbackCopyText(json));
+        } else {
+          fallbackCopyText(json);
+        }
+      }
+
+      function fallbackCopyText(text) {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.focus();
+        ta.select();
+        try {
+          document.execCommand('copy');
+          haptic('notification', 'success');
+          showToast('JSON скопирован в буфер');
+        } catch (e) {
+          showToast('Не удалось скопировать', true);
+        }
+        document.body.removeChild(ta);
+      }
+
+      function importJSONString(rawText) {
+        try {
+          const data = JSON.parse(rawText);
+          if (!data || !Array.isArray(data.exercises) || !Array.isArray(data.entries)) {
+            haptic('notification', 'error');
+            showToast('Неверный формат JSON-файла', true);
+            return false;
+          }
+          state.exercises = data.exercises;
+          state.entries = data.entries;
+          state.selectedChartExercise = state.exercises[0]?.id || 'body_weight';
+          state.historyFilter = 'all';
+          persistState();
+          renderDashboard();
+          if (state.activeView === 'settings') renderSettingsView();
+          if (state.activeView === 'charts') renderChartsView();
+          if (state.activeView === 'history') renderHistoryView();
+          haptic('notification', 'success');
+          showToast(`Импортировано записей: ${state.entries.length}`);
+          return true;
+        } catch (err) {
+          haptic('notification', 'error');
+          showToast('Ошибка чтения JSON', true);
+          return false;
+        }
+      }
+
+      function loadDemoData() {
+        const daysAgo = (d) => {
+          const dt = new Date();
+          dt.setDate(dt.getDate() - d);
+          return dt.toISOString().slice(0, 10);
+        };
+
+        state.exercises = getDefaultExercises();
+        state.entries = [
+          { id: 'd1',  exerciseId: 'body_weight', value: 76.4, date: daysAgo(28), note: 'Утреннее взвешивание', createdAt: 1 },
+          { id: 'd2',  exerciseId: 'body_weight', value: 75.2, date: daysAgo(21), note: '', createdAt: 2 },
+          { id: 'd3',  exerciseId: 'body_weight', value: 74.1, date: daysAgo(14), note: 'Стабильный дефицит', createdAt: 3 },
+          { id: 'd4',  exerciseId: 'body_weight', value: 72.8, date: daysAgo(7),  note: '', createdAt: 4 },
+          { id: 'd5',  exerciseId: 'body_weight', value: 71.9, date: daysAgo(1),  note: 'Отличное самочувствие', createdAt: 5 },
+
+          { id: 'd6',  exerciseId: 'pullups', value: 2, date: daysAgo(25), note: 'Чистая техника', createdAt: 6 },
+          { id: 'd7',  exerciseId: 'pullups', value: 3, date: daysAgo(16), note: '', createdAt: 7 },
+          { id: 'd8',  exerciseId: 'pullups', value: 4, date: daysAgo(6),  note: 'Почти у цели!', createdAt: 8 },
+
+          { id: 'd9',  exerciseId: 'pushups', value: 16, date: daysAgo(24), note: '', createdAt: 9 },
+          { id: 'd10', exerciseId: 'pushups', value: 21, date: daysAgo(14), note: '', createdAt: 10 },
+          { id: 'd11', exerciseId: 'pushups', value: 25, date: daysAgo(4),  note: 'Максимум за подход', createdAt: 11 },
+
+          { id: 'd12', exerciseId: 'bench_press', value: 55, reps: 8, date: daysAgo(22), note: 'Разминка + 3 подхода', createdAt: 12 },
+          { id: 'd13', exerciseId: 'bench_press', value: 60, reps: 8, date: daysAgo(12), note: '', createdAt: 13 },
+          { id: 'd14', exerciseId: 'bench_press', value: 65, reps: 6, date: daysAgo(3),  note: 'Новый рабочий вес', createdAt: 14 },
+
+          { id: 'd15', exerciseId: 'running', value: 1.5, durationSec: 540, date: daysAgo(20), note: 'Лёгкий темп', createdAt: 15 },
+          { id: 'd16', exerciseId: 'running', value: 2.2, durationSec: 780, date: daysAgo(10), note: 'Парк', createdAt: 16 },
+          { id: 'd17', exerciseId: 'running', value: 2.6, durationSec: 895, date: daysAgo(2),  note: 'Ровное дыхание', createdAt: 17 }
+        ];
+        persistState();
+        switchView('dashboard', true);
+        haptic('notification', 'success');
+        showToast('Демо-данные загружены');
+      }
+
+      function escapeHtml(str) {
+        return String(str ?? '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      function refreshIcons() {
+        if (window.lucide && typeof window.lucide.createIcons === 'function') {
+          window.lucide.createIcons();
+        }
+      }
+
+      // ---------- Event Listeners & Init ----------
+      function bindEvents() {
+        document.querySelectorAll('[data-nav]').forEach(btn => {
+          btn.addEventListener('click', () => switchView(btn.dataset.nav));
+        });
+
+        document.getElementById('entry-exercise').addEventListener('change', renderDynamicInputs);
+        document.getElementById('workout-form').addEventListener('submit', handleWorkoutSubmit);
+        document.getElementById('btn-edit-goals-shortcut').addEventListener('click', () => switchView('settings'));
+
+        document.querySelectorAll('.range-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            haptic('selection');
+            state.chartRange = btn.dataset.range;
+            renderChartsView();
+          });
+        });
+
+        document.getElementById('history-filter').addEventListener('change', (e) => {
+          state.historyFilter = e.target.value;
+          renderHistoryView();
+        });
+
+        ['btn-open-custom-ex-header', 'btn-open-custom-ex-form', 'btn-open-custom-ex-settings'].forEach(id => {
+          const el = document.getElementById(id);
+          if (el) {
+            el.addEventListener('click', () => {
+              renderCustomColorPicker();
+              document.getElementById('modal-custom-ex').classList.remove('hidden');
+              updateTelegramBackButton();
+            });
+          }
+        });
+
+        document.getElementById('cex-type').addEventListener('change', (e) => {
+          document.getElementById('cex-unit-wrap').classList.toggle('hidden', e.target.value !== 'single');
+        });
+        document.getElementById('custom-ex-form').addEventListener('submit', handleCustomExerciseSubmit);
+
+        document.querySelectorAll('[data-close-modal]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            document.getElementById(btn.dataset.closeModal).classList.add('hidden');
+            updateTelegramBackButton();
+          });
+        });
+
+        document.getElementById('btn-confirm-cancel').addEventListener('click', closeConfirm);
+        document.getElementById('btn-confirm-ok').addEventListener('click', () => {
+          const cb = pendingConfirmCallback;
+          closeConfirm();
+          if (typeof cb === 'function') cb();
+        });
+
+        // Cloud manual sync
+        document.getElementById('btn-sync-cloud-pull').addEventListener('click', () => pullFromTelegramCloud(true));
+        document.getElementById('btn-sync-cloud-push').addEventListener('click', () => {
+          saveLocalState();
+          pushToTelegramCloud(true);
+        });
+
+        // JSON Export / Import
+        document.getElementById('btn-export-json').addEventListener('click', exportJSONFile);
+        document.getElementById('btn-copy-json').addEventListener('click', copyJSONToClipboard);
+
+        document.getElementById('input-import-json').addEventListener('change', (e) => {
+          const file = e.target.files && e.target.files[0];
+          if (!file) return;
+          const reader = new FileReader();
+          reader.onload = () => {
+            importJSONString(reader.result);
+            e.target.value = '';
+          };
+          reader.readAsText(file);
+        });
+
+        document.getElementById('btn-open-paste-json').addEventListener('click', () => {
+          document.getElementById('paste-json-area').value = '';
+          document.getElementById('modal-paste-json').classList.remove('hidden');
+          updateTelegramBackButton();
+        });
+
+        document.getElementById('btn-confirm-paste-json').addEventListener('click', () => {
+          const text = document.getElementById('paste-json-area').value.trim();
+          if (!text) {
+            showToast('Вставьте текст JSON', true);
+            return;
+          }
+          if (importJSONString(text)) {
+            document.getElementById('modal-paste-json').classList.add('hidden');
+            updateTelegramBackButton();
+          }
+        });
+
+        ['btn-load-demo-banner', 'btn-load-demo-settings'].forEach(id => {
+          document.getElementById(id).addEventListener('click', () => {
+            if (state.entries.length > 0) {
+              openConfirm(
+                'Загрузить демо-данные?',
+                'Текущие записи будут заменены тестовыми тренировками.',
+                loadDemoData
+              );
+            } else {
+              loadDemoData();
+            }
+          });
+        });
+
+        document.getElementById('btn-clear-all').addEventListener('click', () => {
+          openConfirm(
+            'Сбросить все данные?',
+            'Все тренировки и пользовательские упражнения будут безвозвратно удалены.',
+            () => {
+              haptic('impact', 'medium');
+              state.exercises = getDefaultExercises();
+              state.entries = [];
+              state.selectedChartExercise = 'body_weight';
+              state.historyFilter = 'all';
+              persistState();
+              switchView('dashboard', true);
+              showToast('База очищена');
+            }
+          );
+        });
+      }
+
+      // Initialize
+      initTelegramApp();
+      loadLocalState();
+      document.getElementById('entry-date').value = getTodayISO();
+      bindEvents();
+      switchView('dashboard', true);
+      pullFromTelegramCloud(false);
+    })();
+  </script>
+</body>
+</html>
